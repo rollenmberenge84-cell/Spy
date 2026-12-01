@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="SPY Vodka &amp; Liquor POS — multi-branch barcode till, inventory, departments, receipts and profit &amp; loss">
+  <meta name="theme-color" content="#0b0e0c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>SPY Vodka &amp; Liquor POS</title>
+  <script>
+    /* Stamp the saved theme before the first paint so the till never flashes
+       the wrong colour. Theme (js/ui.js) owns this from here on. */
+    (function () {
+      var mode = 'dark';
+      try {
+        var pref = localStorage.getItem('pos_theme') || 'dark';
+        mode = pref === 'auto'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : (pref === 'light' ? 'light' : 'dark');
+      } catch (e) { /* storage blocked — fall back to dark */ }
+      document.documentElement.setAttribute('data-theme', mode);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍸</text></svg>">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body>
+  <div id="toasts"></div>
+  <div id="print-area"></div>
+
+  <!-- Login -->
+  <div id="login-page" class="login-wrap" style="display:none;">
+    <div class="login-card">
+      <div class="login-head">
+        <div class="login-badge">🍸</div>
+        <h1 id="login-store-name">SPY Vodka &amp; Liquor POS</h1>
+        <p>Sign in to your till account</p>
+      </div>
+      <div class="login-tabs" id="login-tabs" role="tablist">
+        <button type="button" class="login-tab on" data-portal="admin" role="tab" aria-selected="true">👑 Owner</button>
+        <button type="button" class="login-tab" data-portal="manager" role="tab" aria-selected="false">👔 Manager</button>
+        <button type="button" class="login-tab" data-portal="worker" role="tab" aria-selected="false">🧑‍💼 Cashier</button>
+      </div>
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="login-username">Username</label>
+          <input class="form-control" id="login-username" autocomplete="username" autocapitalize="none"
+                 spellcheck="false" placeholder="Enter your username" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password</label>
+          <input class="form-control" id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        </div>
+        <div id="login-error" class="field-error" style="display:none; margin-bottom:10px;"></div>
+        <button class="btn btn-primary btn-block btn-lg" id="login-btn" type="submit">Sign In</button>
+      </form>
+      <p class="login-hint" id="login-portal-hint">Signing in as <b>Owner</b> — every branch</p>
+      <div style="display:flex; justify-content:center; margin-top:10px;">
+        <button type="button" class="theme-btn" id="login-theme-btn" aria-label="Change appearance" title="Appearance">🌙</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App shell -->
+  <div id="app" style="display:none;">
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-badge">🍸</div>
+        <div style="min-width:0;">
+          <div class="logo-name" id="side-store-name">SPY Vodka &amp; Liquor POS</div>
+          <div class="logo-sub">Point of Sale</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-user">
+        <div class="avatar" id="u-avatar">?</div>
+        <div style="flex:1; min-width:0;">
+          <div class="user-name" id="u-name">—</div>
+          <div class="user-role" id="u-role">—</div>
+        </div>
+      </div>
+      <div class="sidebar-signout">
+        <button class="btn btn-danger btn-block" id="logout-btn" type="button">
+          <svg class="signout-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+          Sign Out</button>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="hamburger" id="hamburger" aria-label="Open menu">☰</button>
+        <div class="topbar-title" id="topbar-title">Dashboard</div>
+        <button class="theme-btn" id="theme-btn" aria-label="Change appearance" title="Appearance">🌙</button>
+        <div class="branch-switch" id="branch-switch"></div>
+        <span class="topbar-user" id="topbar-user"></span>
+        <button class="signout-btn" id="topbar-logout-btn" type="button" title="Sign out" aria-label="Sign out">
+          <svg class="signout-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+          <span class="signout-text">Sign Out</span>
+        </button>
+      </header>
+      <main class="content" id="content"><div class="spinner"></div></main>
+      <nav class="tabbar" id="tabbar" aria-label="Quick navigation"></nav>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" id="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div class="modal-title" id="modal-title"></div>
+        <button class="modal-x" id="modal-x" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+  <script src="js/api.js?v=5"></script>
+  <script src="js/ui.js?v=5"></script>
+  <script src="js/pages/dashboard-admin.js?v=5"></script>
+  <script src="js/pages/dashboard-manager.js?v=5"></script>
+  <script src="js/pages/dashboard-worker.js?v=5"></script>
+  <script src="js/pages/pos.js?v=5"></script>
+  <script src="js/pages/sales.js?v=5"></script>
+  <script src="js/pages/returns.js?v=5"></script>
+  <script src="js/pages/products.js?v=6"></script>
+  <script src="js/pages/suppliers.js?v=5"></script>
+  <script src="js/pages/receive.js?v=5"></script>
+  <script src="js/pages/inventory.js?v=5"></script>
+  <script src="js/pages/expenses.js?v=5"></script>
+  <script src="js/pages/reports.js?v=5"></script>
+  <script src="js/pages/branches.js?v=5"></script>
+  <script src="js/pages/workers.js?v=5"></script>
+  <script src="js/pages/audit.js?v=5"></script>
+  <script src="js/pages/settings.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
+</body>
+</html>
